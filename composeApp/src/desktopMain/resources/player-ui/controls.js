@@ -868,7 +868,85 @@ const formatTime = milliseconds => {
     : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 };
 
+// Optional local sidecar supplied by the desktop bridge. Treat all strings as text.
+const renderOpenScene = (() => {
+  const panel = document.getElementById("openScenePanel");
+  if (!panel) return () => {};
+  const sidecar = window.openSceneBase64;
+  delete window.openSceneBase64;
+  let previous, data;
+  function active(spans, time) {
+    let lo = 0, hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (spans[mid]?.start <= time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo && time < spans[lo - 1]?.end ? spans[lo - 1] : null;
+  }
+  const add = (parent, tag, text = "") => {
+    const el = document.createElement(tag);
+    el.textContent = typeof text === "string" ? text : "";
+    parent.append(el);
+    return el;
+  };
+  let lastScene, lastSong;
+  return (positionMs, durationMs) => {
+    const encoded = (typeof state !== "undefined" && state.openSceneTimeline) || sidecar;
+    if (encoded !== previous) {
+      previous = encoded;
+      lastScene = lastSong = data = null;
+      panel.replaceChildren();
+      panel.hidden = true;
+      if (encoded) {
+        try {
+          const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
+          const doc = JSON.parse(new TextDecoder().decode(bytes));
+          if (doc.version === 1 && Number.isFinite(doc.offset) && Number.isFinite(doc.duration) &&
+              [doc.people, doc.scenes, doc.songs].every(Array.isArray)) data = doc;
+        } catch { return; }
+      }
+    }
+    if (!data) return;
+    const time = positionMs / 1000 - data.offset;
+    const valid = durationMs > 0 && time >= 0 && time < data.duration &&
+      (!data.source_duration || Math.abs(data.source_duration - durationMs / 1000) <
+        (data.source_duration >= 3600 ? 3 : 2));
+    const scene = valid ? active(data.scenes, time) : null;
+    const song = valid ? active(data.songs, time) : null;
+    if (lastScene === scene && lastSong === song) return;
+    lastScene = scene;
+    lastSong = song;
+    panel.replaceChildren();
+    const cast = Array.isArray(scene?.cast) ? scene.cast.filter(Number.isInteger)
+      .map(i => data.people[i]).filter(p => typeof p?.name === "string") : [];
+    if (cast.length) {
+      add(panel, "h3", "In this scene");
+      const limit = song ? 3 : 4;
+      for (const person of cast.slice(0, limit)) {
+        const row = add(panel, "div");
+        row.className = "participant";
+        if (typeof person.photo === "string" && /^[a-zA-Z0-9+/]+=*$/.test(person.photo)) {
+          const image = add(row, "img");
+          image.alt = "";
+          image.src = "data:image/jpeg;base64," + person.photo;
+        }
+        const label = add(row, "div", person.name);
+        if (person.role) add(label, "small", person.role);
+      }
+      if (cast.length > limit) add(panel, "small", cast.slice(limit).map(p => p.name).join(", "));
+    }
+    if (song?.title) {
+      add(panel, "h3", "Music");
+      add(panel, "div", song.title);
+      add(panel, "small", song.artist);
+    }
+    panel.hidden = !panel.childElementCount;
+  };
+})();
+
 const setProgress = (positionMs, durationMs, bufferedPositionMs) => {
+  renderOpenScene(positionMs, durationMs);
   const percent = durationMs > 0 ? Math.max(0, Math.min(100, positionMs / durationMs * 100)) : 0;
   const bufferPercent = bufferedPositionMs > 0 ?
     Math.max(0, Math.min(100, bufferedPositionMs / durationMs * 100)) : 0;

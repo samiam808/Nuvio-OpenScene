@@ -71,6 +71,9 @@ private val playerControlsLog = Logger.withTag("PlayerControls")
 
 private const val AUDIO_DRM_ERROR_PREFIX = "[audio-drm] "
 
+// Keep player IDs scoped to this surface without changing PlayerControlsState's ABI.
+internal val LocalOpenSceneMovieId = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 @Composable
 internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     partyPanelWidth: Dp,
@@ -651,81 +654,89 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             val sourceAvailable = surfaceSource != null
             // Resume and track effects identify a torrent by its logical URL, even after it resolves to HTTP.
             val controllerSourceUrl = activeSourceUrl.takeIf { sourceAvailable }
-            PlatformPlayerSurface(
-                sourceUrl = surfaceSource?.sourceUrl.orEmpty(),
-                sourceAvailable = sourceAvailable,
-                sourceAudioUrl = surfaceSource?.sourceAudioUrl,
-                sourceHeaders = surfaceSource?.sourceHeaders.orEmpty(),
-                sourceResponseHeaders = surfaceSource?.sourceResponseHeaders.orEmpty(),
-                clearKeys = surfaceSource?.clearKeys,
-                externalSubtitles = surfaceSource?.externalSubtitles.orEmpty(),
-                streamType = surfaceSource?.streamType,
-                modifier = videoModifier,
-                playWhenReady = shouldPlay && sourceAvailable,
-                initialPositionMs = surfaceSource?.initialPositionMs,
-                initialProgressFraction = surfaceSource?.initialProgressFraction,
-                initialPositionRequestKey = surfaceSource?.initialPositionRequestKey,
-                resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
-                playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
-                playerControlsState = playerControlsState,
-                onPlayerControlsAction = { action -> handlePlayerControlsAction(action) },
-                onPlayerControlsEvent = { type, value -> handlePlayerControlsEvent(type, value) },
-                onPlayerControlsScrubChange = { positionMs ->
-                    handlePlayerControlsScrubChange(positionMs)
-                    true
-                },
-                onPlayerControlsScrubFinished = { positionMs ->
-                    handlePlayerControlsScrubFinished(positionMs)
-                    true
-                },
-                onInitialPositionHandled = { key, handled ->
-                    if (key == currentInitialPositionRequestKey()) {
-                        initialSeekApplied = handled
-                    }
-                },
-                onControllerReady = { controller ->
-                    playerController = controller.takeIf { sourceAvailable }
-                    playerLifecycleController = controller
-                    playerControllerSourceUrl = controllerSourceUrl
-                },
-                onSnapshot = { snapshot ->
-                    if (!updatePlaybackSnapshot(snapshot)) return@PlatformPlayerSurface
-                    refreshAudioTracksIfChanged()
-                    if (!snapshot.isLoading) initialLoadCompleted = true
-                    if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
-                    if (snapshot.isEnded) {
-                        shouldPlay = false
-                        controlsVisible = !playerControlsLocked
-                    }
-                },
-                onError = { message ->
-                    if (message != null && tryRefreshExpiredLinkAfterError(message)) {
-                        return@PlatformPlayerSurface
-                    }
-                    if (message != null && tryNextUsenetReleaseAfterError(message)) {
-                        return@PlatformPlayerSurface
-                    }
-                    if (message != null && tryFallbackToNextSourceAfterError(message)) {
-                        return@PlatformPlayerSurface
-                    }
-                    if (message != null && !isDesktop && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
-                        return@PlatformPlayerSurface
-                    }
-                    val audioDrmError = message?.startsWith(AUDIO_DRM_ERROR_PREFIX) == true
-                    val displayMessage = message?.removePrefix(AUDIO_DRM_ERROR_PREFIX)
-                    audioOnlyFallbackAvailable = audioDrmError
-                    errorMessage = if (audioDrmError && displayMessage != null) {
-                        "$displayMessage\n\n$audioUnavailableHint"
-                    } else {
-                        message
-                    }
-                    if (message != null) {
-                        scrubbingPositionMs = null
-                        controlsVisible = !playerControlsLocked
-                        removeFailedStreamFromCache()
-                    }
-                },
-            )
+            val sceneId = if (parentMetaType.equals("movie", ignoreCase = true) &&
+                activeEpisodeNumber == null && activeSeasonNumber == null) {
+                listOfNotNull(parentMetaId, activeVideoId).firstOrNull {
+                    it.matches(Regex("((imdb:)?tt[0-9]{7,12}|tmdb:(movie:)?[1-9][0-9]{0,9})"))
+                }
+            } else null
+            androidx.compose.runtime.CompositionLocalProvider(LocalOpenSceneMovieId provides sceneId) {
+                PlatformPlayerSurface(
+                    sourceUrl = surfaceSource?.sourceUrl.orEmpty(),
+                    sourceAvailable = sourceAvailable,
+                    sourceAudioUrl = surfaceSource?.sourceAudioUrl,
+                    sourceHeaders = surfaceSource?.sourceHeaders.orEmpty(),
+                    sourceResponseHeaders = surfaceSource?.sourceResponseHeaders.orEmpty(),
+                    clearKeys = surfaceSource?.clearKeys,
+                    externalSubtitles = surfaceSource?.externalSubtitles.orEmpty(),
+                    streamType = surfaceSource?.streamType,
+                    modifier = videoModifier,
+                    playWhenReady = shouldPlay && sourceAvailable,
+                    initialPositionMs = surfaceSource?.initialPositionMs,
+                    initialProgressFraction = surfaceSource?.initialProgressFraction,
+                    initialPositionRequestKey = surfaceSource?.initialPositionRequestKey,
+                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                    playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
+                    playerControlsState = playerControlsState,
+                    onPlayerControlsAction = { action -> handlePlayerControlsAction(action) },
+                    onPlayerControlsEvent = { type, value -> handlePlayerControlsEvent(type, value) },
+                    onPlayerControlsScrubChange = { positionMs ->
+                        handlePlayerControlsScrubChange(positionMs)
+                        true
+                    },
+                    onPlayerControlsScrubFinished = { positionMs ->
+                        handlePlayerControlsScrubFinished(positionMs)
+                        true
+                    },
+                    onInitialPositionHandled = { key, handled ->
+                        if (key == currentInitialPositionRequestKey()) {
+                            initialSeekApplied = handled
+                        }
+                    },
+                    onControllerReady = { controller ->
+                        playerController = controller.takeIf { sourceAvailable }
+                        playerLifecycleController = controller
+                        playerControllerSourceUrl = controllerSourceUrl
+                    },
+                    onSnapshot = { snapshot ->
+                        if (!updatePlaybackSnapshot(snapshot)) return@PlatformPlayerSurface
+                        refreshAudioTracksIfChanged()
+                        if (!snapshot.isLoading) initialLoadCompleted = true
+                        if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
+                        if (snapshot.isEnded) {
+                            shouldPlay = false
+                            controlsVisible = !playerControlsLocked
+                        }
+                    },
+                    onError = { message ->
+                        if (message != null && tryRefreshExpiredLinkAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
+                        if (message != null && tryNextUsenetReleaseAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
+                        if (message != null && tryFallbackToNextSourceAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
+                        if (message != null && !isDesktop && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
+                            return@PlatformPlayerSurface
+                        }
+                        val audioDrmError = message?.startsWith(AUDIO_DRM_ERROR_PREFIX) == true
+                        val displayMessage = message?.removePrefix(AUDIO_DRM_ERROR_PREFIX)
+                        audioOnlyFallbackAvailable = audioDrmError
+                        errorMessage = if (audioDrmError && displayMessage != null) {
+                            "$displayMessage\n\n$audioUnavailableHint"
+                        } else {
+                            message
+                        }
+                        if (message != null) {
+                            scrubbingPositionMs = null
+                            controlsVisible = !playerControlsLocked
+                            removeFailedStreamFromCache()
+                        }
+                    },
+                )
+            }
         }
 
         AnimatedVisibility(

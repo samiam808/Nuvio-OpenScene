@@ -408,6 +408,34 @@ button:disabled {
   padding-inline: var(--hp);
 }
 
+#openScenePanel {
+  position: absolute;
+  top: var(--slider-bottom);
+  left: var(--hp);
+  width: max-content;
+  max-width: 34%;
+  max-height: 55%;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 14px 18px;
+  background: rgba(10, 13, 17, .83);
+  color: #fff;
+  border-radius: 12px;
+  font-size: clamp(13px, 1.28vw, 21px);
+  line-height: 1.25;
+}
+.player:is(.parental-visible,.parental-line-visible) #openScenePanel {
+  top: calc(var(--slider-bottom) + 8em);
+  max-height: 38%;
+}
+.player:is(.chrome-hidden,.modal-open,.pip-mode,.error-active) #openScenePanel,
+#openScenePanel[hidden] { display: none; }
+#openScenePanel h3 { color: #bcf3cd; font-size: .72em; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 8px; }
+#openScenePanel h3:not(:first-child) { margin-top: 14px; }
+#openScenePanel .participant { display: flex; align-items: center; gap: 12px; margin-top: 7px; }
+#openScenePanel img { width: 2.55em; height: 2.55em; border-radius: 50%; object-fit: cover; }
+#openScenePanel small { display: block; font-size: .83em; color: #ccd2da; }
+
 .header {
   position: absolute;
   top: calc(var(--slider-bottom) + env(safe-area-inset-top));

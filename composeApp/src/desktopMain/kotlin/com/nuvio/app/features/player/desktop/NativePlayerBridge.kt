@@ -318,7 +318,13 @@ internal object NativePlayerBridge {
             DesktopHostOs.UNKNOWN -> "player_bridge"
         }
 
-    private fun exportControlsPageAssets(): ControlsPageAssets {
+    /** Called on the native create worker. Never probe network streams for local files. */
+    fun controlsForSource(source: String): String {
+        val metadata = openSceneMetadata(source) ?: return controlsPageUrl
+        return runCatching { exportControlsPageAssets(metadata).url }.getOrDefault(controlsPageUrl)
+    }
+
+    private fun exportControlsPageAssets(openScene: ByteArray? = null): ControlsPageAssets {
         val files = linkedMapOf(
             "controls.html" to readResourceBytes("/player-ui/controls.html"),
             "controls.css" to readTextResource("/player-ui/controls.css")
@@ -338,7 +344,13 @@ internal object NativePlayerBridge {
                 "/composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_bold.ttf",
             ),
         )
-        val root = DesktopCache.installVersionedFiles("player-ui", files).toFile()
+        if (openScene != null) {
+            val encoded = java.util.Base64.getEncoder().encodeToString(openScene)
+            files["controls.js"] = ("window.openSceneBase64 = '$encoded';\n").toByteArray() +
+                files.getValue("controls.js")
+        }
+        val namespace = if (openScene == null) "player-ui" else "player-ui-openscene"
+        val root = DesktopCache.installVersionedFiles(namespace, files).toFile()
         return ControlsPageAssets(
             url = root.resolve("controls.html").toURI().toASCIIString(),
         )

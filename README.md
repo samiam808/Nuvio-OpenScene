@@ -1,3 +1,7 @@
+# Nuvio OpenScene
+
+This community fork adds scene cast and song information to the desktop player controls. See [OpenScene setup and testing](OPENSCENE.md) for the local metadata service contract and a sample timeline. The upstream downloads below do not include this experiment.
+
 <div align="center">
 
   <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />

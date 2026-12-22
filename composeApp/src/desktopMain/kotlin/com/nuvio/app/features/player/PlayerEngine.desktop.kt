@@ -36,6 +36,9 @@ import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.DesktopPlayerPictureInPicture
 import com.nuvio.app.features.player.desktop.NativePlayerController
 import com.nuvio.app.features.player.desktop.NativePlayerHost
+import com.nuvio.app.features.player.desktop.fetchOpenScene
+import com.nuvio.app.features.player.desktop.openSceneStatus
+import com.nuvio.app.features.player.desktop.openSceneSource
 import com.nuvio.app.features.player.desktop.desktopFullscreenChanges
 import com.nuvio.app.features.audiosync.createDesktopAudioSyncFallback
 import com.nuvio.app.features.autosync.AutoSyncMpvCoordinator
@@ -262,7 +265,7 @@ private fun NativePlayerSurface(
         }
         delay(16L)
         controller.attach(
-            sourceUrl = sourceUrl,
+            sourceUrl = openSceneSource(sourceUrl),
             sourceAudioUrl = sourceAudioUrl,
             sourceHeaders = playbackHeaders,
             lavfOptions = clearKeys?.let(::clearKeyLavfOptions).orEmpty(),
@@ -293,6 +296,20 @@ private fun NativePlayerSurface(
         controller.setResizeMode(resizeMode)
     }
 
+    val movieId = LocalOpenSceneMovieId.current
+    val runtimeMs = playerControlsState.durationMs
+    LaunchedEffect(controller, sourceAvailable, sourceUrl, movieId, runtimeMs) {
+        controller.setOpenScene("")
+        if (!sourceAvailable || System.getenv("OPENSCENE_API") != "1") return@LaunchedEffect
+        val encoded = withContext(Dispatchers.IO) {
+            when {
+                movieId == null -> { openSceneStatus("NO_MOVIE", runtimeMs); null }
+                runtimeMs <= 0L -> { openSceneStatus("WAITING", runtimeMs); null }
+                else -> fetchOpenScene(movieId, runtimeMs)
+            }
+        }
+        if (encoded != null) controller.setOpenScene(encoded)
+    }
     LaunchedEffect(controller, playerControlsState) {
         controller.updateControls(playerControlsState)
         DesktopPlayerPictureInPicture.setWindowTitle(playerControlsState.pipWindowTitle)

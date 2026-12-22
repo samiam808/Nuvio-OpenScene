@@ -407,7 +407,7 @@ internal class NativePlayerController(
                         pending.playWhenReady,
                         pending.initialPositionMs,
                         pending.initialProgressFraction.resumeStartFraction(pending.initialPositionMs) ?: 0f,
-                        NativePlayerBridge.controlsPageUrl,
+                        NativePlayerBridge.controlsForSource(resolvedSource),
                         pending.decoderPriority,
                         pending.nvidiaRtxSuperResolutionEnabled,
                         pending.nvidiaRtxHdrEnabled,
@@ -525,6 +525,16 @@ internal class NativePlayerController(
         return { window.removeWindowFocusListener(listener) }
     }
 
+    private var openSceneTimeline = ""
+
+    @Synchronized
+    fun setOpenScene(encoded: String) {
+        if (encoded == openSceneTimeline) return
+        openSceneTimeline = encoded
+        lastSentControlsStructureKey = null
+        updateControls(controlsState)
+    }
+
     @Synchronized
     fun updateControls(state: PlayerControlsState) {
         host.setControlsVisible(state.controlsVisible)
@@ -556,7 +566,7 @@ internal class NativePlayerController(
                 "speed=${stateWithVolume.playbackSpeedLabel} audioLabel=${stateWithVolume.audioLabel} " +
                 "subsLabel=${stateWithVolume.subtitlesLabel} fullscreen=$isFullscreen"
         }
-        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, ::refreshControlsForImage))
+        NativePlayerBridge.updateControls(current, stateWithVolume.toControlsJson(isFullscreen, ::refreshControlsForImage, openSceneTimeline))
     }
 
     private fun refreshControlsForImage() {
@@ -1518,9 +1528,11 @@ private data class NativeControlsStructureKey(
     val isInPip: Boolean,
 )
 
-private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageReady: () -> Unit): String =
+private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageReady: () -> Unit, timeline: String): String =
     buildString {
         append('{')
+        appendJsonField("openSceneTimeline", timeline)
+        append(',')
         appendJsonField("title", title)
         append(',')
         appendJsonField("episodeText", episodeText)
